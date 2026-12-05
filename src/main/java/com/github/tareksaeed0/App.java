@@ -1,8 +1,5 @@
 package com.github.tareksaeed0;
 
-import java.io.BufferedInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -19,7 +16,7 @@ public class App {
 
 		if (!Files.exists(inputFilePath) || !Files.isRegularFile(inputFilePath)) {
 			System.err
-					.println("error: input file does not exist or is not a valid file: "
+					.println("Error: Input file does not exist or is not a valid file: "
 							+ inputFilePath);
 			System.exit(1);
 		}
@@ -28,7 +25,7 @@ public class App {
 			if (command.equalsIgnoreCase("c")) {
 				if (args.length != 3) {
 					System.err.println(
-							"error: compression 'c' requires the number of bytes per group <n>.");
+							"Error: Compression 'c' requires the number of bytes per group <n>.");
 					printUsage();
 					System.exit(1);
 				}
@@ -38,20 +35,20 @@ public class App {
 					byteGroupSize = Integer.parseInt(args[2]);
 					if (byteGroupSize <= 0) {
 						System.err
-								.println("error: argument <n> must be a positive integer.");
+								.println("Error: Argument <n> must be a positive integer.");
 						System.exit(1);
 					}
 
 					compressFile(inputFilePath, byteGroupSize);
 				} catch (NumberFormatException e) {
 					System.err
-							.println("error: invalid integer value for <n>: " + args[2]);
+							.println("Error: Invalid integer value for <n>: " + args[2]);
 					System.exit(1);
 				}
 			} else if (command.equalsIgnoreCase("d")) {
 				if (args.length != 2) {
 					System.err
-							.println("error: decompression 'd' takes only the file path.");
+							.println("Error: Decompression 'd' takes only the file path.");
 					printUsage();
 					System.exit(1);
 				}
@@ -59,21 +56,21 @@ public class App {
 				decompressFile(inputFilePath);
 
 			} else {
-				System.err.println("error: unknown command '" + command + "'.");
+				System.err.println("Error: Unknown command '" + command + "'.");
 				printUsage();
 				System.exit(1);
 			}
 		} catch (Exception e) {
 			System.err
-					.println("fatal: an unexpected error occurred during execution: "
+					.println("Fatal: An unexpected error occurred during execution: "
 							+ e.getMessage());
 			e.printStackTrace();
 			System.exit(1);
 		}
 	}
 
-	private static void compressFile(Path filePath, int byteGroupSize) {
-		System.out.println("Compressing file: " + filePath.toAbsolutePath()
+	private static void compressFile(Path inputFilePath, int byteGroupSize) {
+		System.out.println("Compressing file: " + inputFilePath.toAbsolutePath()
 				+ " with n = " + byteGroupSize);
 	}
 

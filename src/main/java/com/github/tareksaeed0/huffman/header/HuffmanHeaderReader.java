@@ -48,6 +48,10 @@ public class HuffmanHeaderReader {
 			HuffmanTreeNode node;
 			if (bit == 1) {
 				byte[] symbol = inputStream.readNBytes(byteGroupSize);
+				if (symbol.length < byteGroupSize) {
+					throw new EOFException("Unexpected end of file while reading symbol");
+				}
+
 				node = new HuffmanTreeLeafNode(symbol);
 			} else {
 				node = new HuffmanTreeInternalNode();

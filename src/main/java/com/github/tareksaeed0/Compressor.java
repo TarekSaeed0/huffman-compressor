@@ -1,11 +1,10 @@
 package com.github.tareksaeed0;
 
-import java.io.InputStream;
 import java.io.OutputStream;
-import java.util.function.Supplier;
+import com.github.tareksaeed0.io.InputSource;
 import java.io.IOException;
 
 public interface Compressor {
-	void compress(Supplier<InputStream> inputStreamSupplier,
-			OutputStream outputStream) throws IOException;
+	void compress(InputSource inputSource, OutputStream outputStream)
+			throws IOException;
 }

@@ -61,16 +61,16 @@ public class BitInputStream extends InputStream {
 			return inputStream.read(bytes, offset, length);
 		}
 
-		int count = 0;
-		while (count < length) {
+		int bytesRead = 0;
+		while (bytesRead < length) {
 			int value = read();
 			if (value == -1) {
 				break;
 			}
-			bytes[offset + count++] = (byte) value;
+			bytes[offset + bytesRead++] = (byte) value;
 		}
 
-		return count == 0 ? -1 : count;
+		return bytesRead == 0 ? -1 : bytesRead;
 	}
 
 	@Override
