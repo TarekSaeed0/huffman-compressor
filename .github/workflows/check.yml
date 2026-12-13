@@ -1,0 +1,17 @@
+name: Check my submission
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  q2-huffman:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Karim19Alaa/csed-cse321-submission-checker@v1
+        with:
+          assignment: asg2_huffman # Assignment 2, Q2: Huffman compression
