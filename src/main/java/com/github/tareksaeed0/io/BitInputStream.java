@@ -5,34 +5,37 @@ import java.io.InputStream;
 import java.util.Objects;
 
 public class BitInputStream extends InputStream {
+	private static final int BITS_PER_BYTE = 8;
+
 	private final InputStream inputStream;
-	private int currentByte;
-	private int bitsInCurrentByte;
+
+	private int pendingBits;
+	private int pendingBitCount;
 
 	public BitInputStream(InputStream inputStream) {
 		this.inputStream = Objects.requireNonNull(inputStream);
-		this.currentByte = 0;
-		this.bitsInCurrentByte = 0;
+		this.pendingBits = 0;
+		this.pendingBitCount = 0;
 	}
 
 	public int readBit() throws IOException {
-		if (bitsInCurrentByte == 0) {
-			currentByte = inputStream.read();
-			if (currentByte == -1) {
+		if (pendingBitCount == 0) {
+			pendingBits = inputStream.read();
+			if (pendingBits == -1) {
 				return -1;
 			}
 
-			bitsInCurrentByte = 8;
+			pendingBitCount = 8;
 		}
 
-		bitsInCurrentByte--;
+		pendingBitCount--;
 
-		return (currentByte >>> bitsInCurrentByte) & 1;
+		return (pendingBits >>> pendingBitCount) & 1;
 	}
 
 	@Override
 	public int read() throws IOException {
-		if (bitsInCurrentByte == 0) {
+		if (pendingBitCount == 0) {
 			return inputStream.read();
 		}
 
@@ -41,10 +44,10 @@ public class BitInputStream extends InputStream {
 			return -1;
 		}
 
-		int b = ((currentByte & ((1 << bitsInCurrentByte) - 1)) << (8
-				- bitsInCurrentByte)) | (nextByte >>> bitsInCurrentByte);
+		int b = ((pendingBits & ((1 << pendingBitCount) - 1)) << (BITS_PER_BYTE
+				- pendingBitCount)) | (nextByte >>> pendingBitCount);
 
-		currentByte = nextByte;
+		pendingBits = nextByte;
 
 		return b;
 	}
@@ -57,7 +60,7 @@ public class BitInputStream extends InputStream {
 			return 0;
 		}
 
-		if (bitsInCurrentByte == 0) {
+		if (pendingBitCount == 0) {
 			return inputStream.read(bytes, offset, length);
 		}
 
@@ -79,7 +82,7 @@ public class BitInputStream extends InputStream {
 	}
 
 	public void alignToByte() {
-		bitsInCurrentByte = 0;
+		pendingBitCount = 0;
 	}
 
 	@Override

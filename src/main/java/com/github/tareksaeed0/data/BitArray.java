@@ -39,7 +39,7 @@ public class BitArray implements Cloneable {
 		int wordIndex = index >> ADDRESS_BITS_PER_WORD;
 		int bitIndex = index & (BITS_PER_WORD - 1);
 
-		return (words[wordIndex] & (1L << bitIndex)) != 0;
+		return (words[wordIndex] & (1L << (BITS_PER_WORD - bitIndex - 1))) != 0;
 	}
 
 	public void set(int index, boolean bit) {
@@ -49,9 +49,9 @@ public class BitArray implements Cloneable {
 		int bitIndex = index & (BITS_PER_WORD - 1);
 
 		if (bit) {
-			words[wordIndex] |= (1L << bitIndex);
+			words[wordIndex] |= (1L << (BITS_PER_WORD - bitIndex - 1));
 		} else {
-			words[wordIndex] &= ~(1L << bitIndex);
+			words[wordIndex] &= ~(1L << (BITS_PER_WORD - bitIndex - 1));
 		}
 	}
 
@@ -69,7 +69,7 @@ public class BitArray implements Cloneable {
 		if (bit) {
 			int wordIndex = size >> ADDRESS_BITS_PER_WORD;
 			int bitIndex = size & (BITS_PER_WORD - 1);
-			words[wordIndex] |= (1L << bitIndex);
+			words[wordIndex] |= (1L << (BITS_PER_WORD - bitIndex - 1));
 		}
 
 		size++;
@@ -88,6 +88,10 @@ public class BitArray implements Cloneable {
 
 	public int size() {
 		return size;
+	}
+
+	public long[] getWords() {
+		return words;
 	}
 
 	private void ensureCapacity(int requiredCapacity) {

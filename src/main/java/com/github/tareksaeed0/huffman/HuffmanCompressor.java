@@ -5,6 +5,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import com.github.tareksaeed0.Compressor;
 import com.github.tareksaeed0.data.BitArray;
+import com.github.tareksaeed0.huffman.frequency.SymbolFrequencyTable;
+import com.github.tareksaeed0.huffman.frequency.SymbolFrequencyTableFactory;
 import com.github.tareksaeed0.huffman.header.HuffmanHeader;
 import com.github.tareksaeed0.huffman.header.HuffmanHeaderWriter;
 import com.github.tareksaeed0.huffman.tree.HuffmanTreeBuilder;
@@ -29,15 +31,23 @@ public class HuffmanCompressor implements Compressor {
 	@Override
 	public void compress(InputSource inputSource, OutputStream outputStream)
 			throws IOException {
-		final HuffmanTreeNode tree;
+		final SymbolFrequencyTable table =
+				SymbolFrequencyTableFactory.create(byteGroupSize);
+
 		final long byteCount;
 		try (ByteCountingInputStream inputStream =
 				new ByteCountingInputStream(inputSource.open())) {
-			final HuffmanTreeBuilder builder = new HuffmanTreeBuilder(byteGroupSize);
-			tree = builder.build(inputStream);
+
+			ByteGroupReader reader = new ByteGroupReader(inputStream, byteGroupSize);
+			byte[] group;
+			while ((group = reader.read()) != null) {
+				table.add(group);
+			}
 
 			byteCount = inputStream.getByteCount();
 		}
+
+		final HuffmanTreeNode tree = HuffmanTreeBuilder.build(table);
 
 		final BitOutputStream bitOutputStream = new BitOutputStream(outputStream);
 
@@ -47,7 +57,8 @@ public class HuffmanCompressor implements Compressor {
 		writer.write(header);
 
 		try (InputStream inputStream = inputSource.open()) {
-			final HuffmanEncoder encoder = new HuffmanEncoder(tree);
+			final HuffmanEncoder encoder =
+					new HuffmanEncoder(tree, byteGroupSize, table.size());
 
 			final ByteGroupReader reader =
 					new ByteGroupReader(inputStream, byteGroupSize);
@@ -59,9 +70,7 @@ public class HuffmanCompressor implements Compressor {
 					throw new IOException("Input changed between the two passes");
 				}
 
-				for (int i = 0; i < code.size(); i++) {
-					bitOutputStream.writeBit(code.get(i));
-				}
+				bitOutputStream.writeBits(code.getWords(), code.size());
 			}
 		}
 

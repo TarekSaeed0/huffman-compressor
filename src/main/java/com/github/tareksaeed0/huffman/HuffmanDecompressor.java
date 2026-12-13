@@ -23,13 +23,13 @@ public class HuffmanDecompressor implements Decompressor {
 
 			final int byteGroupSize = header.getByteGroupSize();
 
-			long remaining = header.getFileSize();
-			while (remaining > 0) {
+			long remainingByteCount = header.getFileSize();
+			while (remainingByteCount > 0) {
 				final byte[] symbol = decoder.decode(bitInputStream);
 
-				final int length = (int) Math.min(byteGroupSize, remaining);
+				final int length = (int) Math.min(byteGroupSize, remainingByteCount);
 				outputStream.write(symbol, 0, length);
-				remaining -= length;
+				remainingByteCount -= length;
 			}
 
 			outputStream.flush();

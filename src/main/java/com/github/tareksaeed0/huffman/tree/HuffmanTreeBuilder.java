@@ -1,22 +1,10 @@
 package com.github.tareksaeed0.huffman.tree;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.PriorityQueue;
-import com.github.tareksaeed0.data.ByteArray;
-import com.github.tareksaeed0.io.ByteGroupReader;
+import com.github.tareksaeed0.huffman.frequency.SymbolFrequencyTable;
 
-
-
-public class HuffmanTreeBuilder {
-	private final int symbolSize;
-
-	public HuffmanTreeBuilder(int symbolSize) {
-		this.symbolSize = symbolSize;
-	}
-
+public final class HuffmanTreeBuilder {
 	private record NodeAndFrequency(HuffmanTreeNode node, long frequency)
 			implements Comparable<NodeAndFrequency> {
 		@Override
@@ -25,28 +13,17 @@ public class HuffmanTreeBuilder {
 		}
 	}
 
-	public HuffmanTreeNode build(InputStream input) throws IOException {
-		Map<ByteArray, Long> symbolFrequency = new HashMap<>();
-
-		ByteGroupReader reader = new ByteGroupReader(input, symbolSize);
-		byte[] group;
-		while ((group = reader.read()) != null) {
-			symbolFrequency.merge(new ByteArray(group.clone()), 1L, Long::sum);
-		}
-
-		if (symbolFrequency.isEmpty()) {
+	public static HuffmanTreeNode build(SymbolFrequencyTable table)
+			throws IOException {
+		if (table.size() == 0) {
 			return null;
 		}
 
-		PriorityQueue<NodeAndFrequency> queue =
-				new PriorityQueue<>(symbolFrequency.size());
-		for (Map.Entry<ByteArray, Long> entry : symbolFrequency.entrySet()) {
-			queue.add(new NodeAndFrequency(
-					new HuffmanTreeLeafNode(entry.getKey().getBytes()),
-					entry.getValue()));
-		}
+		PriorityQueue<NodeAndFrequency> queue = new PriorityQueue<>(table.size());
+		table.forEach((symbol, frequency) -> queue
+				.add(new NodeAndFrequency(new HuffmanTreeLeafNode(symbol), frequency)));
 
-		for (int i = 0; i < symbolFrequency.size() - 1; i++) {
+		for (int i = 0; i < table.size() - 1; i++) {
 			final NodeAndFrequency left = queue.remove();
 			final NodeAndFrequency right = queue.remove();
 
@@ -57,4 +34,5 @@ public class HuffmanTreeBuilder {
 
 		return queue.remove().node();
 	}
+
 }
