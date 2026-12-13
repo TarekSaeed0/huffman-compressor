@@ -111,6 +111,7 @@ public class App {
 
 		final long originalSize = Files.size(inputFilePath);
 		final long compressedSize = Files.size(outputFilePath);
+		final double compressionRatio = (double) compressedSize / originalSize;
 
 		System.out.println("Compressed file:   " + outputFilePath.toAbsolutePath());
 		System.out
@@ -120,9 +121,10 @@ public class App {
 				"Compressed size:   " + ByteSizeFormatter.format(compressedSize) + " ("
 						+ compressedSize + " bytes)");
 		System.out.println("Compression ratio: " + (originalSize == 0 ? "N/A"
-				: String.format("%.4f", (double) compressedSize / originalSize)));
+				: String.format("%.4f", compressionRatio)));
 		System.out.println(
-				"Compression time:  " + DurationFormatter.format(elapsedNanoSeconds));
+				"Compression time:  " + DurationFormatter.format(elapsedNanoSeconds)
+						+ " (" + elapsedNanoSeconds + "ns)");
 	}
 
 	private static void decompressFile(Path inputFilePath) throws IOException {
@@ -162,7 +164,8 @@ public class App {
 		System.out
 				.println("Extracted file:      " + outputFilePath.toAbsolutePath());
 		System.out.println(
-				"Decompression time:  " + DurationFormatter.format(elapsedNanoSeconds));
+				"Decompression time:  " + DurationFormatter.format(elapsedNanoSeconds)
+						+ " (" + elapsedNanoSeconds + "ns)");
 	}
 
 	private static void printUsage() {
