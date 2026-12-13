@@ -3,50 +3,83 @@ package com.github.tareksaeed0.huffman.tree;
 import static com.github.tareksaeed0.TestSupport.ascii;
 import static com.github.tareksaeed0.TestSupport.bytes;
 import static com.github.tareksaeed0.TestSupport.leafDepths;
-import static com.github.tareksaeed0.TestSupport.randomBytes;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.PriorityQueue;
 import java.util.Random;
 import com.github.tareksaeed0.data.ByteArray;
+import com.github.tareksaeed0.huffman.frequency.SymbolFrequencyConsumer;
+import com.github.tareksaeed0.huffman.frequency.SymbolFrequencyTable;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 class HuffmanTreeBuilderTest {
-	private static HuffmanTreeNode build(byte[] data, int groupSize)
-			throws IOException {
-		return new HuffmanTreeBuilder(groupSize)
-				.build(new ByteArrayInputStream(data));
+	private static final class StubFrequencyTable
+			implements SymbolFrequencyTable {
+		private final Map<ByteArray, Long> counts;
+
+		private StubFrequencyTable(Map<ByteArray, Long> counts) {
+			this.counts = counts;
+		}
+
+		@Override
+		public void add(byte[] symbol) {
+			throw new UnsupportedOperationException();
+		}
+
+		@Override
+		public int size() {
+			return counts.size();
+		}
+
+		@Override
+		public void forEach(SymbolFrequencyConsumer consumer) {
+			counts.forEach((symbol, frequency) -> consumer
+					.accept(symbol.getBytes(), frequency));
+		}
 	}
 
-	private static Map<ByteArray, Long> frequencies(byte[] data, int groupSize) {
-		Map<ByteArray, Long> result = new HashMap<>();
-		for (int i = 0; i < data.length; i += groupSize) {
-			byte[] group = new byte[groupSize];
-			System.arraycopy(data, i, group, 0, Math.min(groupSize, data.length - i));
-			result.merge(new ByteArray(group), 1L, Long::sum);
+	private static Map<ByteArray, Long> counts(long... frequencies) {
+		Map<ByteArray, Long> result = new LinkedHashMap<>();
+		for (int i = 0; i < frequencies.length; i++) {
+			result.put(new ByteArray(bytes(i >>> 8, i)), frequencies[i]);
 		}
 		return result;
 	}
 
-	private static long encodedBits(byte[] data, int groupSize,
+	private static HuffmanTreeNode build(Map<ByteArray, Long> counts)
+			throws IOException {
+		return HuffmanTreeBuilder.build(new StubFrequencyTable(counts));
+	}
+
+	private static long cost(Map<ByteArray, Long> counts,
 			HuffmanTreeNode tree) {
 		Map<ByteArray, Integer> depths = leafDepths(tree);
 		long total = 0;
-		for (Map.Entry<ByteArray, Long> entry : frequencies(data, groupSize)
-				.entrySet()) {
+		for (Map.Entry<ByteArray, Long> entry : counts.entrySet()) {
 			total += entry.getValue() * depths.get(entry.getKey());
+		}
+		return total;
+	}
+
+	private static long optimalCost(Map<ByteArray, Long> counts) {
+		PriorityQueue<Long> queue = new PriorityQueue<>(counts.values());
+		long total = 0;
+		while (queue.size() > 1) {
+			long merged = queue.remove() + queue.remove();
+			total += merged;
+			queue.add(merged);
 		}
 		return total;
 	}
@@ -64,247 +97,111 @@ class HuffmanTreeBuilderTest {
 		}
 	}
 
-	private static double kraftSum(HuffmanTreeNode tree) {
-		double sum = 0;
-		for (int depth : leafDepths(tree).values()) {
-			sum += Math.pow(2, -depth);
-		}
-		return sum;
+	@Test
+	void emptyTableGivesNoTree() throws IOException {
+		assertNull(build(counts()));
 	}
 
 	@Test
-	void emptyInputGivesNoTree() throws IOException {
-		assertNull(build(new byte[0], 1));
-		assertNull(build(new byte[0], 4));
+	void singleSymbolGivesASingleLeaf() throws IOException {
+		HuffmanTreeLeafNode leaf = assertInstanceOf(HuffmanTreeLeafNode.class,
+				build(Map.of(new ByteArray(ascii("abc")), 1000L)));
+
+		assertArrayEquals(ascii("abc"), leaf.getSymbol());
 	}
 
 	@Test
-	void singleByteGivesASingleLeaf() throws IOException {
-		HuffmanTreeLeafNode leaf =
-				assertInstanceOf(HuffmanTreeLeafNode.class, build(bytes(42), 1));
-
-		assertArrayEquals(bytes(42), leaf.getSymbol());
-	}
-
-	@Test
-	void oneRepeatedSymbolGivesASingleLeaf() throws IOException {
-		byte[] data = new byte[1000];
-		java.util.Arrays.fill(data, (byte) 7);
-
-		HuffmanTreeLeafNode leaf =
-				assertInstanceOf(HuffmanTreeLeafNode.class, build(data, 1));
-
-		assertArrayEquals(bytes(7), leaf.getSymbol());
-	}
-
-	@Test
-	void twoDistinctSymbolsGiveOneInternalNodeWithTwoLeaves() throws IOException {
+	void twoSymbolsGiveOneInternalNodeWithTwoLeaves() throws IOException {
 		HuffmanTreeInternalNode root = assertInstanceOf(
-				HuffmanTreeInternalNode.class, build(ascii("aabaaab"), 1));
+				HuffmanTreeInternalNode.class, build(counts(5, 2)));
 
 		assertInstanceOf(HuffmanTreeLeafNode.class, root.getLeft());
 		assertInstanceOf(HuffmanTreeLeafNode.class, root.getRight());
-		assertEquals(2, leafDepths(root).size());
+		assertEquals(counts(5, 2).keySet(), leafDepths(root).keySet());
 	}
 
 	@Test
 	void frequentSymbolsGetShorterCodes() throws IOException {
-		HuffmanTreeNode tree = build(ascii("aaaabbc"), 1);
-		Map<ByteArray, Integer> depths = leafDepths(tree);
+		Map<ByteArray, Long> counts = counts(4, 2, 1);
+		Map<ByteArray, Integer> depths = leafDepths(build(counts));
 
-		assertEquals(1, depths.get(new ByteArray(ascii("a"))));
-		assertEquals(2, depths.get(new ByteArray(ascii("b"))));
-		assertEquals(2, depths.get(new ByteArray(ascii("c"))));
+		assertEquals(List.of(1, 2, 2),
+				counts.keySet().stream().map(depths::get).toList());
 	}
 
 	@Test
 	void producesAnOptimalCodeForTheTextbookExample() throws IOException {
-		int[] counts = {5, 9, 12, 13, 16, 45};
-		ByteArrayOutputStream data = new ByteArrayOutputStream();
-		for (int symbol = 0; symbol < counts.length; symbol++) {
-			for (int i = 0; i < counts[symbol]; i++) {
-				data.write('a' + symbol);
-			}
-		}
-		byte[] shuffled = data.toByteArray();
-		Random random = new Random(1);
-		for (int i = shuffled.length - 1; i > 0; i--) {
-			int j = random.nextInt(i + 1);
-			byte tmp = shuffled[i];
-			shuffled[i] = shuffled[j];
-			shuffled[j] = tmp;
-		}
+		Map<ByteArray, Long> counts = counts(5, 9, 12, 13, 16, 45);
 
-		HuffmanTreeNode tree = build(shuffled, 1);
-
-		assertEquals(224, encodedBits(shuffled, 1, tree));
+		assertEquals(224, cost(counts, build(counts)));
 	}
 
 	@Test
 	void equalFrequenciesGiveABalancedTree() throws IOException {
-		byte[] data = new byte[256 * 3];
-		for (int i = 0; i < data.length; i++) {
-			data[i] = (byte) (i % 256);
-		}
+		long[] frequencies = new long[256];
+		java.util.Arrays.fill(frequencies, 3);
 
-		HuffmanTreeNode tree = build(data, 1);
+		Map<ByteArray, Integer> depths = leafDepths(build(counts(frequencies)));
 
-		Map<ByteArray, Integer> depths = leafDepths(tree);
 		assertEquals(256, depths.size());
-		for (int depth : depths.values()) {
-			assertEquals(8, depth);
-		}
+		assertTrue(depths.values().stream().allMatch(depth -> depth == 8));
 	}
 
 	@Test
 	void fibonacciFrequenciesGiveTheMostSkewedTree() throws IOException {
-		int symbols = 15;
-		ByteArrayOutputStream data = new ByteArrayOutputStream();
-		int previous = 1, current = 1;
-		for (int symbol = 0; symbol < symbols; symbol++) {
-			for (int i = 0; i < previous; i++) {
-				data.write(symbol);
+		long[] frequencies = new long[60];
+		frequencies[0] = 1;
+		frequencies[1] = 1;
+		for (int i = 2; i < frequencies.length; i++) {
+			frequencies[i] = frequencies[i - 1] + frequencies[i - 2];
+		}
+
+		int maxDepth = Collections
+				.max(leafDepths(build(counts(frequencies))).values());
+
+		assertEquals(frequencies.length - 1, maxDepth);
+	}
+
+	@Test
+	void frequenciesBeyondTheIntRangeAreNotTruncated() throws IOException {
+		Map<ByteArray, Long> counts = counts(5_000_000_000L, 1, 1);
+		Map<ByteArray, Integer> depths = leafDepths(build(counts));
+
+		assertEquals(List.of(1, 2, 2),
+				counts.keySet().stream().map(depths::get).toList());
+	}
+
+	@Test
+	void costDoesNotDependOnIterationOrder() throws IOException {
+		Map<ByteArray, Long> counts = counts(7, 1, 1, 3, 3, 9, 2);
+		List<ByteArray> keys = new ArrayList<>(counts.keySet());
+		Random random = new Random(1);
+
+		for (int round = 0; round < 20; round++) {
+			Collections.shuffle(keys, random);
+			Map<ByteArray, Long> shuffled = new LinkedHashMap<>();
+			keys.forEach(key -> shuffled.put(key, counts.get(key)));
+
+			assertEquals(optimalCost(counts), cost(counts, build(shuffled)));
+		}
+	}
+
+	@Test
+	void randomFrequenciesGiveFullOptimalTrees() throws IOException {
+		Random random = new Random(100);
+
+		for (int round = 0; round < 200; round++) {
+			long[] frequencies = new long[1 + random.nextInt(300)];
+			for (int i = 0; i < frequencies.length; i++) {
+				frequencies[i] = 1 + random.nextInt(1000);
 			}
-			int next = previous + current;
-			previous = current;
-			current = next;
-		}
+			Map<ByteArray, Long> counts = counts(frequencies);
 
-		HuffmanTreeNode tree = build(data.toByteArray(), 1);
-
-		int maxDepth = leafDepths(tree).values().stream()
-				.mapToInt(Integer::intValue).max().getAsInt();
-		assertEquals(symbols - 1, maxDepth);
-		assertEquals(1.0, kraftSum(tree), 1e-12);
-	}
-
-	@Test
-	void multiByteGroupsBecomeMultiByteSymbols() throws IOException {
-		HuffmanTreeNode tree = build(ascii("ababcdabcd"), 2);
-
-		Map<ByteArray, Integer> depths = leafDepths(tree);
-		assertEquals(2, depths.size());
-		assertTrue(depths.containsKey(new ByteArray(ascii("ab"))));
-		assertTrue(depths.containsKey(new ByteArray(ascii("cd"))));
-	}
-
-	@Test
-	void identicalGroupsCollapseToOneLeaf() throws IOException {
-		HuffmanTreeLeafNode leaf = assertInstanceOf(HuffmanTreeLeafNode.class,
-				build(ascii("abababab"), 2));
-
-		assertArrayEquals(ascii("ab"), leaf.getSymbol());
-	}
-
-	@Test
-	void incompleteFinalGroupIsPaddedWithZeros() throws IOException {
-		Map<ByteArray, Integer> depths = leafDepths(build(ascii("abc"), 2));
-
-		assertEquals(2, depths.size());
-		assertTrue(depths.containsKey(new ByteArray(ascii("ab"))));
-		assertTrue(depths.containsKey(new ByteArray(bytes('c', 0))));
-	}
-
-	@Test
-	void groupSizeLargerThanInputGivesOnePaddedLeaf() throws IOException {
-		HuffmanTreeLeafNode leaf =
-				assertInstanceOf(HuffmanTreeLeafNode.class, build(ascii("abc"), 10));
-
-		assertArrayEquals(bytes('a', 'b', 'c', 0, 0, 0, 0, 0, 0, 0),
-				leaf.getSymbol());
-	}
-
-	@Test
-	void symbolsWithTheSameBytesInADifferentOrderAreDistinct()
-			throws IOException {
-		Map<ByteArray, Integer> depths = leafDepths(build(ascii("abbaab"), 2));
-
-		assertEquals(2, depths.size());
-		assertTrue(depths.containsKey(new ByteArray(ascii("ab"))));
-		assertTrue(depths.containsKey(new ByteArray(ascii("ba"))));
-	}
-
-	@Test
-	void zeroBytesAreOrdinarySymbols() throws IOException {
-		Map<ByteArray, Integer> depths = leafDepths(build(new byte[] {0, 0, 1}, 1));
-
-		assertEquals(2, depths.size());
-		assertTrue(depths.containsKey(new ByteArray(bytes(0))));
-	}
-
-	@Test
-	void everyLeafSymbolHasTheGroupSize() throws IOException {
-		byte[] data = randomBytes(new Random(5), 1001, 6);
-
-		for (ByteArray symbol : leafDepths(build(data, 4)).keySet()) {
-			assertEquals(4, symbol.length());
-		}
-	}
-
-	@ParameterizedTest
-	@ValueSource(ints = {1, 2, 3, 4, 5})
-	void randomDataYieldsAFullPrefixTreeWithAllDistinctGroups(int groupSize)
-			throws IOException {
-		Random random = new Random(100 + groupSize);
-
-		for (int round = 0; round < 30; round++) {
-			byte[] data =
-					randomBytes(random, 1 + random.nextInt(400), 2 + random.nextInt(5));
-
-			HuffmanTreeNode tree = build(data, groupSize);
+			HuffmanTreeNode tree = build(counts);
 
 			assertFullBinaryTree(tree);
-			assertEquals(frequencies(data, groupSize).keySet(),
-					leafDepths(tree).keySet());
-			if (leafDepths(tree).size() > 1) {
-				assertEquals(1.0, kraftSum(tree), 1e-12);
-			}
+			assertEquals(counts.keySet(), leafDepths(tree).keySet());
+			assertEquals(optimalCost(counts), cost(counts, tree));
 		}
-	}
-
-	@ParameterizedTest
-	@ValueSource(ints = {1, 2, 3})
-	void moreFrequentGroupsNeverGetLongerCodes(int groupSize) throws IOException {
-		Random random = new Random(900 + groupSize);
-
-		for (int round = 0; round < 30; round++) {
-			byte[] data = new byte[300 + random.nextInt(300)];
-			for (int i = 0; i < data.length; i++) {
-				data[i] =
-						(byte) (int) Math.min(15, Math.abs(random.nextGaussian()) * 4);
-			}
-
-			HuffmanTreeNode tree = build(data, groupSize);
-			Map<ByteArray, Integer> depths = leafDepths(tree);
-			Map<ByteArray, Long> counts = frequencies(data, groupSize);
-
-			for (ByteArray x : counts.keySet()) {
-				for (ByteArray y : counts.keySet()) {
-					if (counts.get(x) > counts.get(y)) {
-						assertTrue(depths.get(x) <= depths.get(y),
-								"more frequent symbol has longer code");
-					}
-				}
-			}
-		}
-	}
-
-	@Test
-	void builtCodeIsNeverWorseThanFixedLengthCode() throws IOException {
-		Random random = new Random(3);
-		byte[] data = randomBytes(random, 5000, 37);
-
-		HuffmanTreeNode tree = build(data, 1);
-
-		assertTrue(encodedBits(data, 1, tree) <= 6L * data.length);
-	}
-
-	@Test
-	void doesNotCloseOrRewindTheStreamBeyondReadingIt() throws IOException {
-		ByteArrayInputStream stream = new ByteArrayInputStream(ascii("abcabc"));
-
-		new HuffmanTreeBuilder(2).build(stream);
-
-		assertEquals(0, stream.available());
 	}
 }

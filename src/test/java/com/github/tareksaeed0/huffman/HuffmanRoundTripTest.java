@@ -182,6 +182,13 @@ class HuffmanRoundTripTest {
 		assertRoundTrips(randomBytes(new Random(8), 500, 5), groupSize);
 	}
 
+	@ParameterizedTest
+	@ValueSource(ints = {3, 4, 7, 8, 9})
+	void manyDistinctSymbolsAcrossEveryTableImplementation(int groupSize)
+			throws IOException {
+		assertRoundTrips(randomBytes(new Random(31), 60_001, 256), groupSize);
+	}
+
 	@Test
 	void decompressionNeedsNoKnowledgeOfTheGroupSize() throws IOException {
 		byte[] data = randomBytes(new Random(6), 777, 20);

@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Random;
+import com.github.tareksaeed0.data.BitArray;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -28,6 +29,7 @@ class BitOutputStreamTest {
 		for (char c : "10110001".toCharArray()) {
 			outputStream.writeBit(c == '1');
 		}
+		outputStream.flush();
 
 		assertArrayEquals(bytes(0xB1), sink.toByteArray());
 	}
@@ -87,8 +89,9 @@ class BitOutputStreamTest {
 	}
 
 	@Test
-	void alignedByteWriteGoesStraightThrough() throws IOException {
+	void alignedByteWriteAppearsAfterFlush() throws IOException {
 		outputStream.write(0xA5);
+		outputStream.flush();
 
 		assertArrayEquals(bytes(0xA5), sink.toByteArray());
 	}
@@ -107,6 +110,7 @@ class BitOutputStreamTest {
 		outputStream.write(0x1FF);
 		outputStream.write(-1);
 		outputStream.write(0x100);
+		outputStream.flush();
 
 		assertArrayEquals(bytes(0xFF, 0xFF, 0x00), sink.toByteArray());
 	}
@@ -221,6 +225,109 @@ class BitOutputStreamTest {
 		outputStream.alignToByte();
 
 		assertArrayEquals(bitsToBytes(expected.toString()), sink.toByteArray());
+	}
+
+	@Test
+	void writeBitsUsesOnlyTheLowestBits() throws IOException {
+		outputStream.writeBits(0xFFF5L, 4);
+		outputStream.writeBits(0x0AL, 4);
+
+		assertArrayEquals(bytes(), sink.toByteArray());
+
+		outputStream.alignToByte();
+
+		assertArrayEquals(bytes(0x5A), sink.toByteArray());
+	}
+
+	@Test
+	void writeBitsRejectsCountsOutsideAWord() {
+		assertThrows(IllegalArgumentException.class,
+				() -> outputStream.writeBits(0L, -1));
+		assertThrows(IllegalArgumentException.class,
+				() -> outputStream.writeBits(0L, 65));
+	}
+
+	@Test
+	void writingZeroBitsDoesNothing() throws IOException {
+		outputStream.writeBits(-1L, 0);
+		outputStream.writeBits(new long[0], 0);
+		outputStream.alignToByte();
+
+		assertEquals(0, sink.size());
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = {0, 1, 7, 8, 31, 63})
+	void fullWordIsCorrectAtAnyOffset(int offset) throws IOException {
+		StringBuilder expected = new StringBuilder("1".repeat(offset));
+		for (int i = 0; i < offset; i++) {
+			outputStream.writeBit(1);
+		}
+
+		long word = 0x0123456789ABCDEFL;
+		outputStream.writeBits(word, 64);
+		outputStream.alignToByte();
+		expected.append(lowBits(word, 64));
+
+		assertArrayEquals(bitsToBytes(expected.toString()), sink.toByteArray());
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = {1, 63, 64, 65, 128, 130, 200})
+	void wordArraysAreReadFromTheMostSignificantBit(int bitCount)
+			throws IOException {
+		BitArray code = new BitArray();
+		Random random = new Random(bitCount);
+		for (int i = 0; i < bitCount; i++) {
+			code.add(random.nextBoolean());
+		}
+
+		outputStream.writeBit(1);
+		outputStream.writeBits(code.getWords(), code.size());
+		outputStream.alignToByte();
+
+		assertArrayEquals(bitsToBytes("1" + code), sink.toByteArray());
+	}
+
+	@Test
+	void flushEmitsCompleteBytesAndKeepsTheRemainder() throws IOException {
+		outputStream.writeBits(0xABCL, 12);
+		outputStream.flush();
+
+		assertArrayEquals(bytes(0xAB), sink.toByteArray());
+
+		outputStream.writeBits(0xDL, 4);
+		outputStream.flush();
+
+		assertArrayEquals(bytes(0xAB, 0xCD), sink.toByteArray());
+	}
+
+	@Test
+	void randomVariableWidthWritesMatchAReferenceModel() throws IOException {
+		Random random = new Random(777);
+		StringBuilder expected = new StringBuilder();
+
+		for (int i = 0; i < 5000; i++) {
+			long value = random.nextLong();
+			int bitCount = random.nextInt(65);
+			outputStream.writeBits(value, bitCount);
+			expected.append(lowBits(value, bitCount));
+
+			if (random.nextInt(20) == 0) {
+				outputStream.flush();
+			}
+		}
+		outputStream.alignToByte();
+
+		assertArrayEquals(bitsToBytes(expected.toString()), sink.toByteArray());
+	}
+
+	private static String lowBits(long value, int bitCount) {
+		StringBuilder bits = new StringBuilder();
+		for (int i = bitCount - 1; i >= 0; i--) {
+			bits.append((value >>> i) & 1);
+		}
+		return bits.toString();
 	}
 
 	@Test
